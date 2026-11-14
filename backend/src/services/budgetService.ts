@@ -1,6 +1,7 @@
 import { Prisma, type Budget, type BudgetRevision, type ProductionOrder } from "@prisma/client";
 export { Prisma };
 import { prisma } from "../lib/prisma.js";
+import { generateRecommendedRoute } from "../routes/productionOrders.js";
 import {
   ForbiddenError,
   NotFoundError,
@@ -838,16 +839,11 @@ export async function approveBudgetRevision(
       where: { productionOrderId: resolvedPO.id, workspaceId: budget.workspaceId },
     });
 
+    const createdTasksForRoute: Array<{ category: string; description: string }> = [];
+
     for (const service of structuredServices) {
-      const lowerName = (service.name || "").toLowerCase();
+      const lowerName = (service.name || service.description || "").toLowerCase();
       let category = "pdr";
-      if (service.category === "part" || lowerName.includes("desmont") || lowerName.includes("montag")) {
-        category = "assembly_disassembly";
-      } else if (lowerName.includes("pint") || lowerName.includes("peint")) {
-        category = "paint";
-      } else if (lowerName.includes("funil") || lowerName.includes("carrosserie") || lowerName.includes("lantern")) {
-        category = "bodywork";
-      }
 
       let catalogItemId: string | null = null;
       if (service.catalogItemId) {
@@ -868,6 +864,66 @@ export async function approveBudgetRevision(
         }
       }
 
+      if (!catalogItemId) {
+        // Blindagem Canônica Item a Item:
+        // Peça marcada como Substituição da Peça, troca, desmontagem/montagem -> assembly_disassembly
+        const isSubstitutionOrAssembly =
+          lowerName.includes("substitui") ||
+          lowerName.includes("troca") ||
+          lowerName.includes("remplacement") ||
+          lowerName.includes("desmont") ||
+          lowerName.includes("montag") ||
+          lowerName.includes("peça nova") ||
+          lowerName.includes("forro") ||
+          lowerName.includes("acesso") ||
+          lowerName.includes("guarni");
+
+        const isPaint =
+          lowerName.includes("pint") ||
+          lowerName.includes("peint") ||
+          lowerName.includes("verniz") ||
+          lowerName.includes("retoque") ||
+          lowerName.includes("polimento");
+
+        const isBodywork =
+          lowerName.includes("funil") ||
+          lowerName.includes("carrosserie") ||
+          lowerName.includes("chapa") ||
+          lowerName.includes("solda") ||
+          lowerName.includes("lanternag");
+
+        const isMechanics =
+          lowerName.includes("mecân") ||
+          lowerName.includes("mecan") ||
+          lowerName.includes("suspens") ||
+          lowerName.includes("freio") ||
+          lowerName.includes("alinhamento");
+
+        const isPdrDent =
+          lowerName.includes("mossa") ||
+          lowerName.includes("pdr") ||
+          lowerName.includes("granizo") ||
+          lowerName.includes("amassad") ||
+          lowerName.includes("martelinho") ||
+          lowerName.includes("debosselage");
+
+        if (isSubstitutionOrAssembly) {
+          category = "assembly_disassembly";
+        } else if (isPaint) {
+          category = "paint";
+        } else if (isBodywork) {
+          category = "bodywork";
+        } else if (isMechanics) {
+          category = "mechanics";
+        } else if (isPdrDent || (budget as any).budgetType === "pdr" || (revision as any).budgetType === "pdr") {
+          category = "pdr";
+        } else if (service.category === "part") {
+          category = "assembly_disassembly";
+        } else {
+          category = "pdr";
+        }
+      }
+
       await tx.productionTask.create({
         data: {
           productionOrderId: resolvedPO.id,
@@ -882,7 +938,21 @@ export async function approveBudgetRevision(
           catalogItemId,
         },
       });
+
+      createdTasksForRoute.push({
+        category,
+        description: service.name || service.description,
+      });
     }
+
+    // Calcula e persiste o roteiro recomendado (recommended_route) na Ordem de Produção
+    const calculatedRoute = generateRecommendedRoute(createdTasksForRoute);
+    resolvedPO = await tx.productionOrder.update({
+      where: { id: resolvedPO.id },
+      data: {
+        recommendedRoute: calculatedRoute,
+      },
+    });
 
     // Vincula a inspeção do veículo à nova Ordem de Produção
     await tx.vehicleInspection.updateMany({

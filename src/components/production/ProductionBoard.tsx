@@ -467,8 +467,10 @@ export function ProductionBoard({ onOpen }: Props) {
       const currentStageKey = getEffectiveStage(o);
       if (targetKeys.includes(currentStageKey)) return false;
 
-      const route = o.recommendedRoute || (o as any).recommended_route;
-      if (!Array.isArray(route)) return false;
+      const rawRoute = o.recommendedRoute || (o as any).recommended_route;
+      const route: string[] = Array.isArray(rawRoute) && rawRoute.length > 0
+        ? rawRoute
+        : ["awaiting_start", "diagnosis", "assembly_disassembly", "pdr", "inspection", "finished"];
 
       const currentIdx = route.indexOf(currentStageKey);
       // Está na rota para algum dos estágios do setor e é posterior à etapa atual
@@ -1084,7 +1086,10 @@ function StageOrderCardContent({
   const isOverdue = !!order.due_at && new Date(order.due_at).getTime() < Date.now() && !locked;
 
   // Roteiro Recomendado
-  const route: string[] = order.recommendedRoute || (order as any).recommended_route || [];
+  const rawRoute = order.recommendedRoute || (order as any).recommended_route;
+  const route: string[] = Array.isArray(rawRoute) && rawRoute.length > 0
+    ? rawRoute
+    : ["awaiting_start", "diagnosis", "assembly_disassembly", "pdr", "inspection", "finished"];
   const currentIdx = route.indexOf(currentStageKey);
   const nextRecommendedStage = currentIdx > -1 && currentIdx + 1 < route.length ? route[currentIdx + 1] : null;
 

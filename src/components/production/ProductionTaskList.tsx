@@ -61,10 +61,35 @@ export function ProductionTaskList({
   const [loadingTaskId, setLoadingTaskId] = useState<string | null>(null);
   const [batchAssigningCat, setBatchAssigningCat] = useState<string | null>(null);
 
-  const { people } = usePeople();
+  const { data: peopleList = [] } = usePeople({ status: "active" });
   const collaborators = useMemo(() => {
-    return (people || []).filter((p) => p.type === "collaborator" || (p as any).is_collaborator);
-  }, [people]);
+    return (peopleList || [])
+      .filter((p) => p.status === "active")
+      .map((p) => ({
+        id: p.id,
+        name: p.full_name || (p as any).name || "Sem nome",
+        full_name: p.full_name || (p as any).name || "Sem nome",
+      }));
+  }, [peopleList]);
+
+  const handleIndividualAssign = async (taskId: string, primaryTechnicianId: string) => {
+    try {
+      setLoadingTaskId(taskId);
+      await apiRequest(`/production-orders/${orderId}/tasks/${taskId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          primaryTechnicianId: primaryTechnicianId === "unassigned" ? null : primaryTechnicianId,
+        }),
+      });
+      toast.success("Técnico da tarefa atualizado com sucesso!");
+      onTaskUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.message || "Falha ao atribuir técnico à tarefa.");
+    } finally {
+      setLoadingTaskId(null);
+    }
+  };
 
   const handleUpdateStatus = async (taskId: string, newStatus: ProductionTaskItem["status"]) => {
     try {
@@ -262,12 +287,42 @@ export function ProductionTaskList({
                               <span className="text-xs text-muted-foreground">
                                 Peça: <strong className="text-foreground">{task.carPartCode}</strong>
                               </span>
-                              {assignedCollab && (
+                              {canEdit && collaborators.length > 0 ? (
+                                <Select
+                                  value={task.primaryTechnicianId || "unassigned"}
+                                  onValueChange={(val) => handleIndividualAssign(task.id, val)}
+                                  disabled={loadingTaskId === task.id}
+                                >
+                                  <SelectTrigger className="h-6 text-[11px] px-2 py-0 min-w-[130px] max-w-[180px] bg-primary/5 border-primary/20">
+                                    <SelectValue placeholder="Atribuir técnico">
+                                      {assignedCollab ? (
+                                        <span className="flex items-center gap-1 truncate text-primary font-medium">
+                                          <User className="h-3 w-3 shrink-0" />
+                                          <span className="truncate">{assignedCollab.name}</span>
+                                        </span>
+                                      ) : (
+                                        <span className="text-muted-foreground flex items-center gap-1">
+                                          <User className="h-3 w-3 shrink-0" />
+                                          Sem técnico
+                                        </span>
+                                      )}
+                                    </SelectValue>
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="unassigned">— Sem técnico —</SelectItem>
+                                    {collaborators.map((c) => (
+                                      <SelectItem key={c.id} value={c.id}>
+                                        {c.name}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              ) : assignedCollab ? (
                                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full">
                                   <User className="h-3 w-3" />
                                   {assignedCollab.name}
                                 </span>
-                              )}
+                              ) : null}
                             </div>
                           </div>
 

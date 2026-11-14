@@ -1305,21 +1305,29 @@ productionOrdersRouter.post("/:id/finalize", async (req: Request, res: Response,
 
 // PATCH /api/production-orders/:id/services/:serviceId — Conclui/marca serviço individual da OP
 
-export function generateRecommendedRoute(tasks: Array<{ category?: string; itemDescription?: string }>): string[] {
+export function generateRecommendedRoute(tasks: Array<{ category?: string; itemDescription?: string; description?: string }>): string[] {
   const route = ['awaiting_start'];
   const cats = (tasks || []).map((t) => (t.category || '').toLowerCase());
-  const descs = (tasks || []).map((t) => (t.itemDescription || '').toLowerCase());
+  const descs = (tasks || []).map((t) => (t.itemDescription || (t as any).description || '').toLowerCase());
   const combined = [...cats, ...descs].join(' ');
 
-  const hasDiagnosis = combined.includes('diagn') || combined.includes('avalia');
-  const hasDisassembly = combined.includes('desmont') || combined.includes('acesso') || combined.includes('forro');
-  const hasPdr = combined.includes('pdr') || combined.includes('granizo') || combined.includes('mossa') || combined.includes('martelinho');
-  const hasMechanics = combined.includes('mec') || combined.includes('suspens') || combined.includes('freio');
-  const hasBodywork = combined.includes('funilar') || combined.includes('estampar') || combined.includes('chapa');
-  const hasPaint = combined.includes('pintur') || combined.includes('verniz') || combined.includes('retoque');
+  const hasDiagnosis = combined.includes('diagn') || combined.includes('avalia') || cats.includes('diagnosis');
+  const hasAssemblyDisassembly =
+    cats.includes('assembly_disassembly') ||
+    combined.includes('desmont') ||
+    combined.includes('montag') ||
+    combined.includes('substitui') ||
+    combined.includes('troca') ||
+    combined.includes('remplacement') ||
+    combined.includes('acesso') ||
+    combined.includes('forro');
+  const hasPdr = combined.includes('pdr') || combined.includes('granizo') || combined.includes('mossa') || combined.includes('martelinho') || cats.includes('pdr');
+  const hasMechanics = combined.includes('mec') || combined.includes('suspens') || combined.includes('freio') || cats.includes('mechanics');
+  const hasBodywork = combined.includes('funilar') || combined.includes('estampar') || combined.includes('chapa') || combined.includes('solda') || cats.includes('bodywork');
+  const hasPaint = combined.includes('pintur') || combined.includes('verniz') || combined.includes('retoque') || combined.includes('paint') || cats.includes('paint');
 
   if (hasDiagnosis) route.push('diagnosis');
-  if (hasDisassembly) route.push('disassembly');
+  if (hasAssemblyDisassembly) route.push('assembly_disassembly');
   if (hasPdr) route.push('pdr');
   if (hasMechanics) route.push('mechanics');
   if (hasBodywork) route.push('bodywork');
@@ -1327,7 +1335,9 @@ export function generateRecommendedRoute(tasks: Array<{ category?: string; itemD
     route.push('paint_prep');
     route.push('paint');
   }
-  if (hasDisassembly) route.push('assembly');
+  if (route.length === 1) {
+    route.push('diagnosis', 'assembly_disassembly', 'pdr');
+  }
   route.push('inspection');
   route.push('finished');
 
