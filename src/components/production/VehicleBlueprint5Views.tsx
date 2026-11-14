@@ -635,17 +635,24 @@ export function VehicleBlueprint5Views({
   };
 
   // Aplica modalidade Conjunto em todas as avarias de uma só vez (Requisito Alex)
+  // Aplica modalidade Conjunto exclusivamente às peças de Martelinho (PDR)
   const handleApplyGlobalPricingToAll = () => {
     if (damagePoints.length === 0) {
       toast.warning("Mapeie ao menos uma avaria antes de aplicar o modo Conjunto.");
       return;
     }
-    const nextPoints = damagePoints.map((p) => ({
-      ...p,
-      pricingMode: p.damageType === "replace" ? (p.pricingMode || "fixed") : ("global" as const),
-    }));
+    const nextPoints = damagePoints.map((p) => {
+      // Blindagem: Substituição de Peça e Vistoria Pré-existente NUNCA entram no Conjunto!
+      if (p.damageType === "replace" || p.contracted === false) {
+        return p;
+      }
+      return {
+        ...p,
+        pricingMode: "global" as const,
+      };
+    });
     onChange?.(nextPoints);
-    toast.success("Modalidade 'Conjunto' aplicada globalmente a todas as peças!");
+    toast.success("Modalidade 'Conjunto' aplicada às peças de Martelinho (PDR)!");
   };
 
   // Validação em lote de todas as peças do Conjunto transferindo o valor total ao orçamento
@@ -659,16 +666,22 @@ export function VehicleBlueprint5Views({
       toast.warning("Nenhuma avaria mapeada para validar.");
       return;
     }
-    const nextPoints = damagePoints.map((p) => ({
-      ...p,
-      pricingMode: p.damageType === "replace" ? (p.pricingMode || "fixed") : ("global" as const),
-      validated: true,
-    }));
+    const nextPoints = damagePoints.map((p) => {
+      if (p.damageType === "replace" || p.contracted === false) {
+        return { ...p, validated: true };
+      }
+      return {
+        ...p,
+        pricingMode: "global" as const,
+        validated: true,
+      };
+    });
     onChange?.(nextPoints);
 
     if (onValidatePart) {
-      const pdrPieces = piecesSummary.filter((p) => !p.damageTypes.every((dt) => dt === "replace"));
-      const replacePieces = piecesSummary.filter((p) => p.damageTypes.every((dt) => dt === "replace"));
+      // Filtra estritamente peças contratadas PDR para o pacote conjunto
+      const pdrPieces = piecesSummary.filter((p) => p.hasContracted && !p.damageTypes.every((dt) => dt === "replace"));
+      const replacePieces = piecesSummary.filter((p) => p.hasContracted && p.damageTypes.every((dt) => dt === "replace"));
 
       pdrPieces.forEach((piece, idx) => {
         const refPt = piece.points[0];
@@ -684,7 +697,7 @@ export function VehicleBlueprint5Views({
           materialTag: piece.materialObj.tag,
           materialLabel: piece.materialObj.label,
           pricingMode: "global",
-          estimatedAmount: 0,
+          estimatedAmount: idx === 0 ? pkgAmount : 0, // Primeiro item de PDR carrega o pacote na tabela Áreas/Danos!
           packageTotalAmount: idx === 0 ? pkgAmount : 0,
           notes: refPt?.notes || undefined,
         });
@@ -702,13 +715,13 @@ export function VehicleBlueprint5Views({
           materialTag: piece.materialObj.tag,
           materialLabel: piece.materialObj.label,
           pricingMode: piece.pricingMode || "fixed",
-          estimatedAmount: piece.estimatedTotal || 0,
+          estimatedAmount: piece.estimatedTotal || 0, // Preserva integralmente o valor próprio de substituição (ex: 300 €)!
           packageTotalAmount: 0,
           notes: refPt?.notes || undefined,
         });
       });
 
-      toast.success(`Conjunto validado com sucesso! Total: ${pkgAmount.toFixed(2)} € para ${totalContractedPdrDents} mossas PDR.`);
+      toast.success(`Conjunto validado com sucesso! Total PDR: ${pkgAmount.toFixed(2)} € para ${totalContractedPdrDents} mossas.`);
     }
   };
 
@@ -1411,21 +1424,19 @@ export function VehicleBlueprint5Views({
               )}
             </div>
 
-            {/* Enquadramento Pericial */}
-            <div className="space-y-1">
-              <Label className="text-xs font-medium">Classificação Pericial</Label>
-              <Select
-                value={selectedPoint.contracted ? "contracted" : "pre_existing"}
-                onValueChange={(val) => updateSelectedPoint({ contracted: val === "contracted" })}
+            {/* Vistoria Cautelar / Dano Pré-existente */}
+            <div className="flex items-center space-x-2 pt-5">
+              <Checkbox
+                id="preExistingCheckbox"
+                checked={!selectedPoint.contracted}
+                onCheckedChange={(checked) => updateSelectedPoint({ contracted: !checked })}
+              />
+              <label
+                htmlFor="preExistingCheckbox"
+                className="text-xs text-muted-foreground font-medium cursor-pointer select-none leading-tight"
               >
-                <SelectTrigger className="h-8">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="contracted">Serviço Contratado (Orçado)</SelectItem>
-                  <SelectItem value="pre_existing">Dano Pré-existente (Checklist Entrada)</SelectItem>
-                </SelectContent>
-              </Select>
+                Apenas vistoria cautelar (não cobrar/reparar no orçamento)
+              </label>
             </div>
 
             {/* Parecer Técnico */}

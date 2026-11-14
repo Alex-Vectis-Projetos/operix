@@ -391,12 +391,6 @@ export function ProductionBoard({ onOpen }: Props) {
     reason: string;
   }>({ open: false, order: null, reason: "" });
 
-  // Modal de Finalização Normal
-  const [finalizeModal, setFinalizeModal] = useState<{
-    open: boolean;
-    order: ProductionOrder | null;
-    responsibleClientId?: string;
-  }>({ open: false, order: null, responsibleClientId: "" });
 
   // Modal de Bloqueio por Tarefas Incompletas (Regra Canônica)
   const [blockedModal, setBlockedModal] = useState<{
@@ -489,10 +483,10 @@ export function ProductionBoard({ onOpen }: Props) {
   const handleFinalizeRequest = async (order: ProductionOrder, responsibleClientId?: string) => {
     try {
       await finalize.mutateAsync({ id: order.id, responsibleClientId });
-      setFinalizeModal({ open: false, order: null, responsibleClientId: "" });
+      
       toast.success(`Ordem ${order.code} finalizada e integrada à WEEKLOG!`);
     } catch (err: any) {
-      setFinalizeModal({ open: false, order: null, responsibleClientId: "" });
+      
       const apiErr = err as ApiError;
       if (
         apiErr.status === 422 ||
@@ -528,11 +522,7 @@ export function ProductionBoard({ onOpen }: Props) {
     if (currentStageKey === targetStage) return;
 
     if (targetStage === "finished") {
-      setFinalizeModal({
-        open: true,
-        order,
-        responsibleClientId: order.client_id || (order as any).clientId || "",
-      });
+      handleFinalizeRequest(order, order.client_id || (order as any).clientId || undefined);
       return;
     }
 
@@ -541,7 +531,12 @@ export function ProductionBoard({ onOpen }: Props) {
       return;
     }
 
-    updateStage.mutate({ id: order.id, stage: targetStage });
+    updateStage.mutate({
+      id: order.id,
+      stage: targetStage,
+      technicianUserId: order.technician_user_id || (order as any).technicianUserId || null,
+      technicianName: order.technician_name || (order as any).technicianName || null,
+    });
   };
 
   const confirmPause = () => {
@@ -848,100 +843,7 @@ export function ProductionBoard({ onOpen }: Props) {
         </DialogContent>
       </Dialog>
 
-      {/* Modal de Confirmação de Finalização */}
-      <Dialog
-        open={finalizeModal.open}
-        onOpenChange={(o) => {
-          if (!o && !finalize.isPending) setFinalizeModal({ open: false, order: null });
-        }}
-      >
-        <DialogContent className="w-[95vw] max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="h-5 w-5" /> Finalizar e Transferir para WEEKLOG
-            </DialogTitle>
-            <DialogDescription>
-              Esta ação valida todas as tarefas operacionais e gera o registro comercial auditável no WEEKLOG.
-            </DialogDescription>
-          </DialogHeader>
-          {finalizeModal.order ? (
-            <div className="space-y-3">
-              <div className="rounded-lg border border-border/70 bg-muted/40 p-3 space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Código OS:</span>
-                  <span className="font-semibold">{finalizeModal.order.code}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Proprietário / Segurado:</span>
-                  <span className="font-medium">{finalizeModal.order.client_name || finalizeModal.order.clientName || "—"}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Veículo:</span>
-                  <span className="font-medium">{[finalizeModal.order.brand, finalizeModal.order.model].filter(Boolean).join(" ") || "—"}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Valor:</span>
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                    {formatCanonicalCurrency(
-                      finalizeModal.order.total ?? finalizeModal.order.total_amount ?? finalizeModal.order.recognized_total,
-                      finalizeModal.order.currency || finalizeModal.order.currency_code || "EUR"
-                    )}
-                  </span>
-                </div>
-              </div>
-
-              {/* WL-07: Seletor de Empresa Responsável */}
-              <div className="space-y-1">
-                <Label className="text-xs font-medium">Empresa Responsável (Faturamento B2B / WEEKLOG)</Label>
-                <Select
-                  value={finalizeModal.responsibleClientId || ""}
-                  onValueChange={(val) => setFinalizeModal((prev) => ({ ...prev, responsibleClientId: val }))}
-                >
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder="Selecione a empresa responsável..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {clients.map((c: any) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name} {c.corporate_name ? `(${c.corporate_name})` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-[11px] text-muted-foreground">
-                  Define a entidade corporativa que receberá o faturamento deste lote no WEEKLOG, preservando o cliente do veículo na OS.
-                </p>
-              </div>
-            </div>
-          ) : null}
-          <DialogFooter className="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={finalize.isPending}
-              onClick={() => setFinalizeModal({ open: false, order: null, responsibleClientId: "" })}
-            >
-              Cancelar
-            </Button>
-            <Button
-              size="sm"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
-              disabled={finalize.isPending}
-              onClick={() => finalizeModal.order && handleFinalizeRequest(finalizeModal.order, finalizeModal.responsibleClientId)}
-            >
-              {finalize.isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" /> Validando e Finalizando...
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="h-4 w-4" /> Confirmar Finalização
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      
 
       {/* Modal de Bloqueio por Validação Estrita (INV-01 a INV-06) */}
       <Dialog
@@ -1320,6 +1222,14 @@ function StageOrderCardContent({
           valueClassName={isOverdue ? "font-medium text-destructive" : undefined}
           iconClassName={isOverdue ? "text-destructive" : undefined}
         />
+      </div>
+
+      {/* Colaborador / Técnico Responsável */}
+      <div className="flex items-center gap-1.5 px-0.5 text-[11px] text-muted-foreground border-t border-border/40 pt-1.5">
+        <User className="h-3 w-3 text-primary shrink-0" />
+        <span className="truncate">
+          Técnico: <strong className="text-foreground font-medium">{order.technician_name || (order as any).technicianName || "Aguardando atribuição"}</strong>
+        </span>
       </div>
 
       {/* Rodapé e Ações */}

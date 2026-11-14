@@ -95,6 +95,8 @@ export function requestBudgetCorrection(
 export interface UpdateProductionOrderStagePayload {
   stage: string;
   reason?: string;
+  technicianUserId?: string | null;
+  technicianName?: string | null;
 }
 
 export function updateProductionOrderStage(

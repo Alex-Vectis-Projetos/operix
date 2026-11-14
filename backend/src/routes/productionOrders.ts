@@ -1342,7 +1342,7 @@ productionOrdersRouter.patch('/:id/stage', async (req: Request, res: Response, n
       return res.status(403).json({ message: 'Workspace ativo não definido.' });
     }
 
-    const { stage, reason } = req.body || {};
+    const { stage, reason, technicianUserId, technicianName } = req.body || {};
     if (!stage || typeof stage !== 'string') {
       return res.status(400).json({ message: 'Etapa operacional é obrigatória.' });
     }
@@ -1405,6 +1405,8 @@ productionOrdersRouter.patch('/:id/stage', async (req: Request, res: Response, n
         pausedPreviousStage: pausedPrev,
         startedAt: (nextStatus === 'in_production' && !order.startedAt) ? new Date() : order.startedAt,
         stageHistory: [...currentHistory, transitionRecord],
+        ...(technicianUserId !== undefined ? { technicianUserId: technicianUserId || null } : {}),
+        ...(technicianName !== undefined ? { technicianName: technicianName || null } : {}),
       },
       include: { tasks: true, photos: true, budget: true, budgetRevision: true },
     });
@@ -1779,6 +1781,48 @@ productionOrdersRouter.patch("/:id/tasks/:taskId", async (req: Request, res: Res
 });
 
 /**
+ * PATCH /api/production-orders/:id/tasks/batch
+ * Atribuição de técnico por especialidade ou em lote para tarefas operacionais.
+ */
+productionOrdersRouter.patch("/:id/tasks/batch", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id as string;
+    const ctx = req.ctx;
+    if (!ctx?.activeWorkspaceId) {
+      return res.status(403).json({ message: "Workspace ativo não definido." });
+    }
+
+    const order = await prisma.productionOrder.findFirst({
+      where: { id, workspaceId: ctx.activeWorkspaceId },
+    });
+    if (!order) {
+      return res.status(404).json({ message: "Ordem de produção não encontrada." });
+    }
+
+    const { category, primaryTechnicianId } = req.body || {};
+    const whereClause: any = { productionOrderId: id, workspaceId: ctx.activeWorkspaceId };
+    if (category) {
+      whereClause.serviceCategory = category;
+    }
+
+    await prisma.productionTask.updateMany({
+      where: whereClause,
+      data: { primaryTechnicianId: primaryTechnicianId || null },
+    });
+
+    const tasks = await prisma.productionTask.findMany({
+      where: { productionOrderId: id, workspaceId: ctx.activeWorkspaceId },
+      include: { contributions: true },
+      orderBy: { createdAt: "asc" },
+    });
+
+    return res.status(200).json({ tasks });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+/**
  * GET /api/production-orders/:id/inspection
  * Recupera o mapeamento visual do veículo e checklist de entrada vinculado à ordem.
  */
@@ -1814,7 +1858,7 @@ productionOrdersRouter.get("/:id/inspection", async (req: Request, res: Response
       const resolvedPoints = await Promise.all(
         inspection.damagePoints.map(async (dp) => {
           let resolvedPhoto = dp.photoStoragePath;
-          if (resolvedPhoto && !resolvedPhoto.startsWith("http") && !resolvedPhoto.startsWith("blob:")) {
+          if (resolvedPhoto && !resolvedPhoto.startsWith("http") && !resolvedPhoto.startsWith("blob:") && !resolvedPhoto.startsWith("data:")) {
             try {
               resolvedPhoto = await getPresignedDownloadUrl("production-photos", resolvedPhoto, 3600);
             } catch (err) {

@@ -376,37 +376,51 @@ export async function finalizeProductionOrder(
           );
         }
 
-        // Step 1.5b: Validate operational task completion & technician attribution (INV-01, INV-02)
+        // Step 1.5b: Auto-conclusão e atribuição técnica para finalização direta (Zero Atrito)
         const tasks = await tx.productionTask.findMany({
           where: { productionOrderId: currentPo.id, workspaceId: ctx.activeWorkspaceId },
         });
 
         if (tasks.length > 0) {
-          const unresolved = tasks.filter((t) => t.status !== "completed" && t.status !== "cancelled" && t.status !== "blocked");
-          const missingTech = tasks.filter((t) => t.status === "completed" && !t.primaryTechnicianId);
+          const unresolved = tasks.filter((t) => t.status !== "completed" && t.status !== "cancelled");
+          const missingTech = tasks.filter((t) => !t.primaryTechnicianId);
 
           if (unresolved.length > 0 || missingTech.length > 0) {
-            const pendingTasks = [
-              ...unresolved.map((t) => ({
-                id: t.id,
-                category: t.serviceCategory,
-                itemDescription: t.description,
-                status: t.status,
-                reason: "Intervenção pendente de conclusão",
-              })),
-              ...missingTech.map((t) => ({
-                id: t.id,
-                category: t.serviceCategory,
-                itemDescription: t.description,
-                status: t.status,
-                reason: "Técnico executor não atribuído",
-              })),
-            ];
+            const fallbackTechId =
+              currentPo.technicianUserId ||
+              ctx.actorUserId ||
+              (ctx as any).authUserId ||
+              currentPo.createdBy ||
+              null;
 
-            throw new UnprocessableEntityError(
-              "UNRESOLVED_PRODUCTION_TASKS: Não é possível finalizar a OS: existem intervenções em aberto ou sem técnico responsável.",
-              { pendingTasks }
-            );
+            // Auto-conclui intervenções operacionais pendentes
+            await tx.productionTask.updateMany({
+              where: {
+                productionOrderId: currentPo.id,
+                workspaceId: ctx.activeWorkspaceId,
+                status: { notIn: ["completed", "cancelled"] },
+              },
+              data: {
+                status: "completed",
+                primaryTechnicianId: fallbackTechId,
+                completedAt: new Date(),
+              },
+            });
+
+            // Atribui técnico às concluídas que não possuíam responsável
+            if (fallbackTechId) {
+              await tx.productionTask.updateMany({
+                where: {
+                  productionOrderId: currentPo.id,
+                  workspaceId: ctx.activeWorkspaceId,
+                  status: "completed",
+                  primaryTechnicianId: null,
+                },
+                data: {
+                  primaryTechnicianId: fallbackTechId,
+                },
+              });
+            }
           }
         }
 

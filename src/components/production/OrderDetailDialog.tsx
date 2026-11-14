@@ -2250,6 +2250,7 @@ export function OrderDetailDialog({ order, onClose }: Props) {
               <VehicleBlueprint5Views
                 damagePoints={inspectionPoints}
                 onChange={setInspectionPoints}
+                initialBodyType={((order as any).vehicle_body_type || (order as any).vehicleBodyType || (budgetData as any)?.vehicleSnapshot?.body_type || (budgetData as any)?.vehicleSnapshot?.bodyType || "sedan") as any}
                 readOnly={locked}
               />
             </div>

@@ -1785,6 +1785,8 @@ export function BudgetDialog({ open, initial, onOpenChange, onSave }: Props) {
         const catItem = detailedInterventionsCatalogue.find((i) => i.name === value) ||
           catalogItems.find((i) => i.name === value);
 
+        const isPdrSpecialty = f.budget_type === "pdr" && /repara[çc][ãa]o pdr|martelinho/i.test(value);
+
         const isReplacement =
           catItem?.categoryCode === "replace" ||
           /substitui[çc][ãa]o|remplacement|troca|peça|pièce|filtro|filtre|bomba|pompe|pastilha|plaquette|disco|disque|correia|courroie|amortecedor|amortisseur|vela|bougie|óleo|huile|fluido|liquide|radiador|radiateur|condensador|condenseur|farol|phare|lanterna|feu|parachoque|para-choque|bouclier|retrovisor|rétroviseur/i.test(value);
@@ -1815,8 +1817,8 @@ export function BudgetDialog({ open, initial, onOpenChange, onSave }: Props) {
           }
         }
 
-        // 2. Serviços
-        if (!nextServices.some((s) => s.description === value || s.interventionSource === value)) {
+        // 2. Serviços (Não injeta linha genérica redundante 'Reparação PDR' quando orçamento é do tipo PDR)
+        if (!isPdrSpecialty && !nextServices.some((s) => s.description === value || s.interventionSource === value)) {
           const newService: BudgetServiceLine = {
             id: uid(),
             description: value,
@@ -1835,9 +1837,9 @@ export function BudgetDialog({ open, initial, onOpenChange, onSave }: Props) {
           }
         }
 
-        // 3. Mão de obra
+        // 3. Mão de obra (Não injeta 'Mão de obra - Reparação PDR' quando orçamento é do tipo PDR)
         const laborDesc = `Mão de obra - ${value}`;
-        if (!nextLabor.some((l) => l.description === laborDesc || l.interventionSource === value)) {
+        if (!isPdrSpecialty && !nextLabor.some((l) => l.description === laborDesc || l.interventionSource === value)) {
           const newLabor: BudgetLaborLine = {
             id: uid(),
             description: laborDesc,
@@ -2748,14 +2750,18 @@ export function BudgetDialog({ open, initial, onOpenChange, onSave }: Props) {
           ? `Pintura - ${summary.partLabel} ${materialTag}`.trim()
           : `${summary.partLabel} ${materialTag} — ${summary.dentCount} ${summary.dentCount === 1 ? "mossa" : "mossas"}${sizeText}`.trim();
 
-      const desc = isGlobal ? `${baseDesc} [Incluso no Conjunto]` : baseDesc;
+      const desc = isGlobal
+        ? (summary.estimatedAmount && summary.estimatedAmount > 0
+            ? `${baseDesc} [Pacote Conjunto: ${summary.estimatedAmount.toFixed(2)} €]`
+            : `${baseDesc} [Incluso no Conjunto]`)
+        : baseDesc;
       const isFixed = summary.pricingMode === "fixed" || isGlobal || isReplace;
 
       const newPartLine: BudgetPartLine = {
         id: uid(),
         description: desc,
         quantity: isFixed ? 1 : summary.dentCount,
-        unit_price: isGlobal ? 0 : (summary.estimatedAmount || 0),
+        unit_price: summary.estimatedAmount || 0,
         pricing_mode: isGlobal ? "global" : (summary.pricingMode || "fixed"),
       };
 
@@ -2772,32 +2778,13 @@ export function BudgetDialog({ open, initial, onOpenChange, onSave }: Props) {
           }
         }
 
-        let nextServices = [...prev.services];
-
-        // Se veio valor total do conjunto global, cria ou atualiza a linha mestra em serviços
-        if (isGlobal && summary.packageTotalAmount && summary.packageTotalAmount > 0) {
-          const masterPkgDesc = "PDR - Pacote Conjunto Global (Preço Fechado do Veículo)";
-          const masterIdx = nextServices.findIndex((s) => s.description.startsWith("PDR - Pacote Conjunto Global"));
-          const masterLine: BudgetServiceLine = {
-            id: masterIdx >= 0 ? nextServices[masterIdx].id : uid(),
-            description: masterPkgDesc,
-            quantity: 1,
-            unit_price: summary.packageTotalAmount,
-            pricing_mode: "fixed",
-          };
-          if (masterIdx >= 0) {
-            nextServices[masterIdx] = masterLine;
-          } else {
-            nextServices = nextServices.filter((s) => s.description || s.unit_price > 0);
-            nextServices.unshift(masterLine);
-          }
+        // Canonical: Pacote Conjunto pertence estritamente a ÁREAS / DANOS. Remove de Serviços linhas residuais ou duplicadas.
+        let nextServices = prev.services.filter(
+          (s) => !s.description.startsWith("PDR - Pacote Conjunto Global") && !s.description.includes(summary.partLabel)
+        );
+        if (nextServices.length === 0) {
+          nextServices = [emptyServiceLine()];
         }
-
-        // Limpa qualquer duplicata individual da peça que estivesse em serviços
-        nextServices = nextServices.filter((s) => {
-          if (s.description.startsWith("PDR - Pacote Conjunto Global")) return true;
-          return !s.description.includes(summary.partLabel);
-        });
 
         return {
           ...prev,

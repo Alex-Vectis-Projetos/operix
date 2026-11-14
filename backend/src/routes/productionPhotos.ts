@@ -96,7 +96,7 @@ productionPhotosRouter.get("/", async (req: Request, res: Response, next: NextFu
         if (dp.photoStoragePath) {
           try {
             let url = dp.photoStoragePath;
-            if (!url.startsWith("http") && !url.startsWith("blob:")) {
+            if (!url.startsWith("http") && !url.startsWith("blob:") && !url.startsWith("data:")) {
               url = await getPresignedDownloadUrl("production-photos", dp.photoStoragePath, 900);
             }
             inspectionPhotos.push({
@@ -133,7 +133,7 @@ productionPhotosRouter.get("/", async (req: Request, res: Response, next: NextFu
         if (bp.storagePath) {
           try {
             let url = bp.storagePath;
-            if (!url.startsWith("http") && !url.startsWith("blob:")) {
+            if (!url.startsWith("http") && !url.startsWith("blob:") && !url.startsWith("data:")) {
               url = await getPresignedDownloadUrl("production-photos", bp.storagePath, 900);
             }
             inspectionPhotos.push({

@@ -1,24 +1,22 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Wrench,
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
   Play,
   CheckCheck,
-  Camera,
   Eye,
-  MapPin,
-  Pause,
+  User,
+  Users,
+  Loader2,
 } from "lucide-react";
 import { VehicleBlueprint5Views, type DamagePointData } from "./VehicleBlueprint5Views";
 import { apiRequest } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { usePeople } from "@/hooks/usePeople";
 
 export interface ProductionTaskItem {
   id: string;
@@ -61,6 +59,12 @@ export function ProductionTaskList({
 }: ProductionTaskListProps) {
   const [showBlueprint, setShowBlueprint] = useState(false);
   const [loadingTaskId, setLoadingTaskId] = useState<string | null>(null);
+  const [batchAssigningCat, setBatchAssigningCat] = useState<string | null>(null);
+
+  const { people } = usePeople();
+  const collaborators = useMemo(() => {
+    return (people || []).filter((p) => p.type === "collaborator" || (p as any).is_collaborator);
+  }, [people]);
 
   const handleUpdateStatus = async (taskId: string, newStatus: ProductionTaskItem["status"]) => {
     try {
@@ -85,8 +89,39 @@ export function ProductionTaskList({
     }
   };
 
+  const handleBatchAssign = async (category: string, primaryTechnicianId: string) => {
+    try {
+      setBatchAssigningCat(category);
+      await apiRequest(`/production-orders/${orderId}/tasks/batch`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category,
+          primaryTechnicianId: primaryTechnicianId === "unassigned" ? null : primaryTechnicianId,
+        }),
+      });
+      toast.success("Técnico atribuído com sucesso para todas as tarefas desta especialidade!");
+      onTaskUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.message || "Falha ao atribuir técnico em lote.");
+    } finally {
+      setBatchAssigningCat(null);
+    }
+  };
+
   const completedCount = tasks.filter((t) => t.status === "completed").length;
   const progressPct = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
+
+  // Agrupamento por especialidade para atribuição em lote (Requisito Alex)
+  const groupedTasks = useMemo(() => {
+    const groups: Record<string, ProductionTaskItem[]> = {};
+    tasks.forEach((t) => {
+      const cat = t.serviceCategory || "pdr";
+      if (!groups[cat]) groups[cat] = [];
+      groups[cat].push(t);
+    });
+    return groups;
+  }, [tasks]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -133,119 +168,185 @@ export function ProductionTaskList({
         </div>
       )}
 
-      {/* Lista de Tarefas / Intervenções */}
+      {/* Lista de Tarefas Agrupadas por Especialidade */}
       {tasks.length === 0 ? (
         <div className="flex min-h-[140px] flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center text-xs text-muted-foreground">
           <Wrench className="mb-2 h-6 w-6 text-muted-foreground/60" />
           <span>Nenhuma intervenção estruturada cadastrada para esta ordem de produção.</span>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {tasks.map((task) => {
-            const meta = CATEGORY_META[task.serviceCategory] || {
-              label: task.serviceCategory,
+        <div className="space-y-6">
+          {Object.entries(groupedTasks).map(([catKey, catTasks]) => {
+            const meta = CATEGORY_META[catKey] || {
+              label: catKey,
               color: "bg-muted text-muted-foreground",
             };
-            const isCompleted = task.status === "completed";
-            const isInProgress = task.status === "in_progress";
-            const isLoading = loadingTaskId === task.id;
+            const catCompleted = catTasks.filter((t) => t.status === "completed").length;
+            const isBatchLoading = batchAssigningCat === catKey;
+
+            // Identifica se todos compartilham o mesmo técnico
+            const commonTechId = catTasks.every((t) => t.primaryTechnicianId === catTasks[0]?.primaryTechnicianId)
+              ? catTasks[0]?.primaryTechnicianId || "unassigned"
+              : "unassigned";
 
             return (
-              <Card
-                key={task.id}
-                className={cn(
-                  "transition-all",
-                  isCompleted && "border-emerald-500/40 bg-emerald-500/5",
-                  isInProgress && "border-blue-500/50 bg-blue-500/5"
-                )}
-              >
-                <CardHeader className="flex flex-row items-start justify-between space-y-0 p-3 pb-2">
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm">{task.description}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Badge variant="outline" className={cn("text-[10px] px-2 py-0 border", meta.color)}>
-                        {meta.label}
-                      </Badge>
-                      <span className="text-xs text-muted-foreground">
-                        Peça: <strong className="text-foreground">{task.carPartCode}</strong>
-                      </span>
-                    </div>
-                  </div>
-
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "text-xs capitalize",
-                      isCompleted && "bg-emerald-500 text-white border-transparent",
-                      isInProgress && "bg-blue-600 text-white border-transparent",
-                      task.status === "blocked" && "bg-amber-500 text-white border-transparent"
-                    )}
-                  >
-                    {isCompleted
-                      ? "Concluído"
-                      : isInProgress
-                      ? "Em Andamento"
-                      : task.status === "blocked"
-                      ? "Impedimento / Pausado"
-                      : "Pendente"}
-                  </Badge>
-                </CardHeader>
-
-                <CardContent className="p-3 pt-1">
-                  <div className="flex items-center justify-between border-t pt-2 text-xs text-muted-foreground">
-                    <span>
-                      Valor Comercial:{" "}
-                      <strong className="text-foreground">
-                        {Number(task.commercialAmount).toFixed(2)} {task.currencyCode}
-                      </strong>
+              <div key={catKey} className="rounded-xl border border-border/60 bg-card/60 p-4 space-y-3">
+                {/* Cabeçalho da Especialidade com Atribuição em Lote */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3">
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className={cn("text-xs font-semibold px-2.5 py-0.5 border", meta.color)}>
+                      {meta.label}
+                    </Badge>
+                    <span className="text-xs text-muted-foreground">
+                      {catCompleted} de {catTasks.length} concluídos
                     </span>
-
-                    {/* Ações do Técnico no Chão de Fábrica */}
-                    {canEdit && (
-                      <div className="flex items-center gap-1.5">
-                        {!isCompleted && !isInProgress && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 gap-1 px-2 text-xs"
-                            disabled={isLoading}
-                            onClick={() => handleUpdateStatus(task.id, "in_progress")}
-                          >
-                            <Play className="h-3 w-3 text-blue-500" />
-                            Iniciar
-                          </Button>
-                        )}
-
-                        {isInProgress && (
-                          <Button
-                            size="sm"
-                            className="h-7 gap-1 bg-emerald-600 px-2 text-xs hover:bg-emerald-700 text-white"
-                            disabled={isLoading}
-                            onClick={() => handleUpdateStatus(task.id, "completed")}
-                          >
-                            <CheckCheck className="h-3 w-3" />
-                            Concluir
-                          </Button>
-                        )}
-
-                        {isCompleted && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-                            disabled={isLoading}
-                            onClick={() => handleUpdateStatus(task.id, "in_progress")}
-                          >
-                            Reabrir
-                          </Button>
-                        )}
-                      </div>
-                    )}
                   </div>
-                </CardContent>
-              </Card>
+
+                  {canEdit && collaborators.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted-foreground whitespace-nowrap flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5 text-primary" />
+                        Atribuir especialidade:
+                      </span>
+                      <Select
+                        disabled={isBatchLoading}
+                        value={commonTechId}
+                        onValueChange={(val) => handleBatchAssign(catKey, val)}
+                      >
+                        <SelectTrigger className="h-8 text-xs w-[180px]">
+                          {isBatchLoading ? (
+                            <div className="flex items-center gap-1.5 text-muted-foreground">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <span>Salvando...</span>
+                            </div>
+                          ) : (
+                            <SelectValue placeholder="Selecionar Técnico" />
+                          )}
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="unassigned">Sem técnico fixo</SelectItem>
+                          {collaborators.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                </div>
+
+                {/* Cards das tarefas individuais da especialidade */}
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {catTasks.map((task) => {
+                    const isCompleted = task.status === "completed";
+                    const isInProgress = task.status === "in_progress";
+                    const isLoading = loadingTaskId === task.id;
+                    const assignedCollab = collaborators.find((c) => c.id === task.primaryTechnicianId);
+
+                    return (
+                      <Card
+                        key={task.id}
+                        className={cn(
+                          "transition-all",
+                          isCompleted && "border-emerald-500/40 bg-emerald-500/5",
+                          isInProgress && "border-blue-500/50 bg-blue-500/5"
+                        )}
+                      >
+                        <CardHeader className="flex flex-row items-start justify-between space-y-0 p-3 pb-2">
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-sm">{task.description}</span>
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs text-muted-foreground">
+                                Peça: <strong className="text-foreground">{task.carPartCode}</strong>
+                              </span>
+                              {assignedCollab && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                                  <User className="h-3 w-3" />
+                                  {assignedCollab.name}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "text-xs capitalize",
+                              isCompleted && "bg-emerald-500 text-white border-transparent",
+                              isInProgress && "bg-blue-600 text-white border-transparent",
+                              task.status === "blocked" && "bg-amber-500 text-white border-transparent"
+                            )}
+                          >
+                            {isCompleted
+                              ? "Concluído"
+                              : isInProgress
+                              ? "Em Andamento"
+                              : task.status === "blocked"
+                              ? "Impedimento / Pausado"
+                              : "Pendente"}
+                          </Badge>
+                        </CardHeader>
+
+                        <CardContent className="p-3 pt-1">
+                          <div className="flex items-center justify-between border-t pt-2 text-xs text-muted-foreground">
+                            <span>
+                              Valor Comercial:{" "}
+                              <strong className="text-foreground">
+                                {Number(task.commercialAmount).toFixed(2)} {task.currencyCode}
+                              </strong>
+                            </span>
+
+                            {/* Ações do Técnico no Chão de Fábrica */}
+                            {canEdit && (
+                              <div className="flex items-center gap-1.5">
+                                {!isCompleted && !isInProgress && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 gap-1 px-2 text-xs"
+                                    disabled={isLoading}
+                                    onClick={() => handleUpdateStatus(task.id, "in_progress")}
+                                  >
+                                    <Play className="h-3 w-3 text-blue-500" />
+                                    Iniciar
+                                  </Button>
+                                )}
+
+                                {isInProgress && (
+                                  <Button
+                                    size="sm"
+                                    className="h-7 gap-1 bg-emerald-600 px-2 text-xs hover:bg-emerald-700 text-white"
+                                    disabled={isLoading}
+                                    onClick={() => handleUpdateStatus(task.id, "completed")}
+                                  >
+                                    <CheckCheck className="h-3 w-3" />
+                                    Concluir
+                                  </Button>
+                                )}
+
+                                {isCompleted && (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                                    disabled={isLoading}
+                                    onClick={() => handleUpdateStatus(task.id, "in_progress")}
+                                  >
+                                    Reabrir
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </div>
             );
           })}
         </div>

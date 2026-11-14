@@ -213,8 +213,8 @@ export function useProductionOrders(filters?: { technicianOnly?: boolean; status
   });
 
   const updateStage = useMutation({
-    mutationFn: ({ id, stage, reason }: { id: string; stage: string; reason?: string }) =>
-      updateProductionOrderStage(id, { stage, reason }),
+    mutationFn: ({ id, stage, reason, technicianUserId, technicianName }: { id: string; stage: string; reason?: string; technicianUserId?: string | null; technicianName?: string | null }) =>
+      updateProductionOrderStage(id, { stage, reason, technicianUserId, technicianName }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["production_orders"] });
       qc.invalidateQueries({ queryKey: ["production_kpis"] });
