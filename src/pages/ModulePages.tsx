@@ -2650,8 +2650,6 @@ export function SettingsPage() {
         <SecurityCard />
       </div>
 
-      <TempCredentialsCard />
-
       <Card className="border-border/40 bg-card/40">
         <CardHeader>
           <CardTitle className="text-sm text-muted-foreground">Sobre o Sistema</CardTitle>

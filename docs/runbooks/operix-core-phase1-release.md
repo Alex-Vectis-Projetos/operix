@@ -4,9 +4,9 @@
 This runbook governs the deployment, verification, and contingency rollback for **Operix Core — Phase 1 (Release Candidate 1)** across staging and production environments.
 
 - **Artifacts Included**:
-  - Backend API: Express server (`qw-nexus-api`) with Multer 2.3.0 and Nodemailer 9.1.1 security baselines
+  - Backend API: Express server (`operix-api`) with Multer 2.3.0 and Nodemailer 9.1.1 security baselines
   - Frontend SPA: React + Vite application with MapLibre GL 6.4.1 XSS remediation
-  - Database: PostgreSQL with Prisma schema & versioned migrations (11 migrations)
+  - Database: PostgreSQL with Prisma schema & versioned migrations (16 migrations)
   - Object Storage: MinIO / S3 compatible storage for documents, import artifacts, and validation signatures
 
 ---
@@ -14,7 +14,7 @@ This runbook governs the deployment, verification, and contingency rollback for 
 ## 2. Pre-Deployment Checklist
 Prior to triggering deployment, verify:
 - [ ] Database backup snapshot completed and validated for recovery (Local rehearsal verified: `LOCAL_DATABASE_RESTORE_REHEARSED`; staging execution pending: `STAGING_BACKUP_RESTORE_PENDING_EXTERNAL_ACCESS`).
-- [ ] Git commit SHA corresponds to approved Phase 1 Release Candidate (`feat/005-essential-finance`).
+- [ ] Git commit SHA corresponds to approved Phase 1 Release Candidate (`fix/phase1-business-flow-reconciliation`).
 - [ ] Environment variables verified in target environment secret manager (see Section 3).
 - [ ] Staging prerequisites available: VPS SSH/panel access, PostgreSQL 16 endpoint, DNS/routing, S3/MinIO credentials, runtime secrets, authorized accounts (`STAGING_BLOCKED_EXTERNAL_DEPENDENCY`).
 - [ ] Active maintenance window scheduled or traffic drain prepared.
@@ -65,7 +65,7 @@ Verify status:
 ```bash
 npx prisma migrate status --schema=prisma/schema.prisma
 ```
-*Expected*: 11 migrations applied; database schema is up to date.
+*Expected*: 16 migrations applied; database schema is up to date.
 
 ### Step 4.3. Backend API Deployment
 1. Build production bundle:

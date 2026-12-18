@@ -152,7 +152,7 @@ function ReviewRows({
             <p className="mb-3 text-xs text-muted-foreground">
               Original: {item.rawCarName ?? "veículo não identificado"} · {item.rawLicensePlate ?? item.rawVin ?? "sem placa/VIN"} · {item.rawTotalText ?? "valor não extraído"}
             </p>
-            {confidence && <p className="mb-3 rounded bg-amber-500/10 p-2 text-xs text-amber-200">{confidence}</p>}
+            {confidence && <p className="mb-3 rounded bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">{confidence}</p>}
             <div className="grid gap-2 sm:grid-cols-2">
               <Input aria-label="Veículo revisado" value={draft.reviewedCarName} placeholder="Veículo" onChange={(event) => onChange(item.id, { ...draft, reviewedCarName: event.target.value })} />
               <Input aria-label="Placa revisada" value={draft.reviewedLicensePlate} placeholder="Placa" onChange={(event) => onChange(item.id, { ...draft, reviewedLicensePlate: event.target.value })} />

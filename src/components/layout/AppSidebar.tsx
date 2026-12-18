@@ -97,7 +97,6 @@ export const AppSidebar = memo(function AppSidebar() {
     {
       label: t("nav.group.intelligence", "Inteligência"),
       items: [
-        { title: t("nav.automations", "Automações"), url: "/automations", icon: Zap, module: "settings", action: "edit", badge: "Em breve" },
         { title: "Operix AI", url: "/ai", icon: Brain, module: "dashboard", action: "view", badge: "Em breve" },
       ],
     },

@@ -35,6 +35,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/api";
 import { toast } from "sonner";
+import { useWorkspace } from "@/hooks/useWorkspace";
 import {
   lookupCompany, detectQueryType, mergeCompanyIntoForm, AUTO_APPLY_THRESHOLD,
   TIER_LABEL, LOOKUP_STATUS_LABEL,
@@ -180,6 +181,7 @@ const fileToDataUrl = (file: File) =>
 // ─────────────────────────────────────────────────────────────
 export default function ClientsScreen() {
   const qc = useQueryClient();
+  const { workspaceId } = useWorkspace();
   const [search, setSearch] = useState("");
   const [kindFilter, setKindFilter] = useState<"all" | ClientKind>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -191,7 +193,8 @@ export default function ClientsScreen() {
   const [detail, setDetail] = useState<Client | null>(null);
 
   const { data: listData, isLoading, refetch } = useQuery({
-    queryKey: ["ops-billing-clients"],
+    queryKey: ["ops-billing-clients", workspaceId ?? "none"],
+    enabled: Boolean(workspaceId),
     queryFn: async () => {
       const data = await apiRequest<ClientListResponse>("/billing/admin/ops/clients?active_only=false");
       return {

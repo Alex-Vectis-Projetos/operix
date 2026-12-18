@@ -39,6 +39,40 @@ const resetPasswordSchema = z.object({
 
 export const authRouter = Router();
 
+/**
+ * In-memory sliding-window rate limiter for public auth endpoints (OWASP A07).
+ * Disabled in automated test runs (NODE_ENV === "test") to avoid test interference.
+ */
+function createAuthRateLimiter(maxRequests: number, windowMs: number) {
+  const hits = new Map<string, number[]>();
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (process.env.NODE_ENV === "test") return next();
+    const key = `${req.ip || req.socket.remoteAddress || "unknown"}:${req.path}`;
+    const now = Date.now();
+    const recent = (hits.get(key) ?? []).filter((ts) => now - ts < windowMs);
+    if (recent.length >= maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((windowMs - (now - recent[0])) / 1000));
+      res.setHeader("Retry-After", String(retryAfterSec));
+      return res.status(429).json({
+        code: "RATE_LIMIT_EXCEEDED",
+        message: "Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.",
+      });
+    }
+    recent.push(now);
+    hits.set(key, recent);
+    if (hits.size > 5000) {
+      for (const [k, list] of hits.entries()) {
+        if (list.every((ts) => now - ts >= windowMs)) hits.delete(k);
+      }
+    }
+    return next();
+  };
+}
+
+const loginRateLimiter = createAuthRateLimiter(20, 15 * 60 * 1000);
+const registerRateLimiter = createAuthRateLimiter(10, 15 * 60 * 1000);
+const recoverRateLimiter = createAuthRateLimiter(10, 15 * 60 * 1000);
+
 function sha256Hex(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
@@ -50,7 +84,7 @@ function resolvePublicAppUrl() {
   return origin.replace(/\/$/, "");
 }
 
-authRouter.post("/register", async (req: Request, res: Response, next: NextFunction) => {
+authRouter.post("/register", registerRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const input = registerSchema.parse(req.body);
     const existingUser = await prisma.user.findUnique({
@@ -151,7 +185,7 @@ authRouter.post("/register", async (req: Request, res: Response, next: NextFunct
   }
 });
 
-authRouter.post("/login", async (req: Request, res: Response, next: NextFunction) => {
+authRouter.post("/login", loginRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const input = loginSchema.parse(req.body);
     const user = await prisma.user.findUnique({
@@ -229,7 +263,7 @@ authRouter.post("/change-password", requireAuth, async (req: AuthenticatedReques
   }
 });
 
-authRouter.post("/recover", async (req: Request, res: Response, next: NextFunction) => {
+authRouter.post("/recover", recoverRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const input = recoverSchema.parse(req.body);
     const alwaysOk = () => res.status(204).send();
@@ -286,7 +320,7 @@ authRouter.post("/recover", async (req: Request, res: Response, next: NextFuncti
   }
 });
 
-authRouter.post("/reset-password", async (req: Request, res: Response, next: NextFunction) => {
+authRouter.post("/reset-password", recoverRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const input = resetPasswordSchema.parse(req.body);
     const decoded = jwt.verify(input.token, env.JWT_SECRET) as any;

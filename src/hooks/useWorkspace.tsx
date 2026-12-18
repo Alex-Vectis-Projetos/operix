@@ -204,9 +204,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         .forEach((k) => sessionStorage.removeItem(k));
     } catch { /* best effort */ }
     setSelectedId(id);
+    queryClient.removeQueries({
+      predicate: (query) =>
+        query.queryKey[0] !== "my-workspace" &&
+        query.queryKey[0] !== BOOTSTRAP_QUERY_KEY[0],
+    });
     queryClient.invalidateQueries({ queryKey: BOOTSTRAP_QUERY_KEY });
     queryClient.invalidateQueries({ queryKey: ["my-workspace"] });
-    queryClient.invalidateQueries({ queryKey: ["workspace-members"] });
   }, [selectedId, queryClient]);
 
   const updateBranding = useCallback(

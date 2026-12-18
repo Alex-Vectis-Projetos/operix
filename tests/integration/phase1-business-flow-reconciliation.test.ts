@@ -3793,8 +3793,9 @@ describe("Spec 006 / Phase 1 — Business Flow Reconciliation Acceptance Suite",
     });
 
     it("UI-AUTOMATION-HIDDEN-01: Deferred automation module absent from active navigation", async () => {
-      const navFile = await readFile("src/components/layout/AppLayout.tsx", "utf8").catch(() => "");
-      expect(navFile).not.toContain('to="/automation"');
+      const sidebarFile = await readFile("src/components/layout/AppSidebar.tsx", "utf8");
+      expect(sidebarFile).not.toContain('url: "/automations"');
+      expect(sidebarFile).not.toContain('to="/automation"');
     });
   });
 });

@@ -2,7 +2,7 @@
  * WorkspaceSwitcher — Operational context switcher.
  *
  * Architectural rule (do not regress):
- *  • 👑 QWork Nexus  → GLOBAL IDENTITY layer. Always mounted for the
+ *  • 👑 Operix  → GLOBAL IDENTITY layer. Always mounted for the
  *    platform owner, never depends on a workspace, never disappears,
  *    not selectable as a "mode" — it simply IS, alongside whichever
  *    operational workspace is active.
@@ -43,7 +43,7 @@ export function WorkspaceSwitcher() {
   // ── 👑 Operix — GLOBAL IDENTITY pill (always rendered for owner) ──
   const OwnerPill = isPlatformOwner ? (
     <div
-      className="hidden md:flex items-center gap-1.5 px-2 h-8 rounded-md text-xs border border-amber-300/40 bg-gradient-to-r from-violet-500/10 via-fuchsia-500/5 to-amber-400/10 text-amber-100"
+      className="hidden md:flex items-center gap-1.5 px-2 h-8 rounded-md text-xs border border-amber-500/40 bg-gradient-to-r from-violet-500/10 via-fuchsia-500/5 to-amber-500/15 text-amber-900 dark:border-amber-300/40 dark:text-amber-100"
       title="Operix"
     >
       <Crown className="h-3.5 w-3.5 shrink-0" />

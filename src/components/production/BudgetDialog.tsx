@@ -6041,14 +6041,6 @@ function StatusBadge({ status }: { status: BudgetStatus }) {
 }
 
 export function generateBudgetNumber(): string {
-  try {
-    const year = new Date().getFullYear();
-    const key = `os-counter-${year}`;
-    const raw = localStorage.getItem(key);
-    const next = (raw ? Number(raw) || 0 : 0) + 1;
-    localStorage.setItem(key, String(next));
-    return `OS-${year}-00-${String(next).padStart(3, "0")}`;
-  } catch {
-    return `OS-${new Date().getFullYear()}-TEMP-${String(Math.floor(Math.random() * 9999)).padStart(4, "0")}`;
-  }
+  const year = new Date().getFullYear();
+  return `OS-${year}-DRAFT`;
 }

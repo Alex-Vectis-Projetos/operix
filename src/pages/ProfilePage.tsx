@@ -14,7 +14,6 @@ import { useUserProfile } from "@/hooks/useUserProfile";
 import { COUNTRIES } from "@/lib/countries";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { LoadingState } from "@/components/shared/LoadingState";
-import { PrivacyAndSessionsCard } from "@/components/settings/PrivacyAndSessionsCard";
 import { useCan } from "@/hooks/usePermission";
 
 interface AddrParts { street_number: string; street_name: string; postal_code: string; city: string; country: string; }
@@ -192,9 +191,6 @@ export default function ProfilePage() {
           )}
         </CardContent>
       </Card>
-
-      {/* SECTION 3 — Privacy, sessions & GDPR (Phase 5.5) */}
-      <PrivacyAndSessionsCard />
     </div>
   );
 }

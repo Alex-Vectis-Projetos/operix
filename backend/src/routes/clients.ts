@@ -268,6 +268,52 @@ async function assertCollaboratorManagementAuthority(
 }
 
 /**
+ * GET /api/clients/:clientId/collaborators
+ * Lista os ClientAccessGrants do cliente no workspace ativo.
+ */
+clientsRouter.get("/:clientId/collaborators", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const ctx = req.ctx;
+    if (!ctx?.activeWorkspaceId || !ctx?.actorUserId) {
+      return res.status(403).json({ message: "Contexto de autenticação incompleto." });
+    }
+
+    const clientId = String(req.params.clientId);
+    await assertCollaboratorManagementAuthority(ctx, clientId);
+
+    const grants = await prisma.clientAccessGrant.findMany({
+      where: {
+        workspaceId: ctx.activeWorkspaceId,
+        clientId,
+      },
+      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+    });
+
+    const userIds = [...new Set(grants.map((g) => g.userId).filter(Boolean))];
+    const users = userIds.length > 0
+      ? await prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, email: true, fullName: true },
+        })
+      : [];
+    const userMap = new Map(users.map((u) => [u.id, u]));
+
+    return res.status(200).json({
+      collaborators: grants.map((g) => {
+        const u = userMap.get(g.userId);
+        return {
+          ...formatGrant(g),
+          userName: u?.fullName ?? null,
+          userEmail: u?.email ?? null,
+        };
+      }),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+/**
  * POST /api/clients/:clientId/collaborators
  * Cria ou atualiza ClientAccessGrant para colaborador do cliente especificado.
  */

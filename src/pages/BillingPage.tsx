@@ -1,12 +1,11 @@
 import { type ReactNode } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import {
-  Receipt, CreditCard, GitMerge, CalendarClock, Building2, BarChart3,
+  Receipt, CreditCard, CalendarClock, Building2, BarChart3,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import InvoicesScreen from "@/components/billing/InvoicesScreen";
 import PaymentsScreen from "@/components/billing/PaymentsScreen";
-import ReconciliationScreen from "@/components/billing/ReconciliationScreen";
 import UpcomingBillsScreen from "@/components/billing/UpcomingBillsScreen";
 import ClientsScreen from "@/components/billing/ClientsScreen";
 import ReportsScreen from "@/components/billing/ReportsScreen";
@@ -21,7 +20,6 @@ function BillingLayout({ children }: { children: ReactNode }) {
   const subNav = [
     { slug: "faturas", label: t("nav.billing", "Faturamento"), icon: Receipt },
     { slug: "pagamentos", label: t("billing.pagamentos", "Pagamentos"), icon: CreditCard },
-    { slug: "conciliacao", label: t("billing.conciliacao", "Conciliação"), icon: GitMerge },
     { slug: "contas-a-vencer", label: t("billing.upcoming", "Contas a vencer"), icon: CalendarClock },
     { slug: "clientes", label: t("billing.clients", "Clientes"), icon: Building2 },
     { slug: "relatorios", label: t("billing.reports", "Relatórios"), icon: BarChart3 },
@@ -66,7 +64,7 @@ export default function BillingPage() {
         <Route index element={<Navigate to="faturas" replace />} />
         <Route path="faturas" element={<InvoicesScreen />} />
         <Route path="pagamentos" element={<PaymentsScreen />} />
-        <Route path="conciliacao" element={<ReconciliationScreen />} />
+        <Route path="conciliacao" element={<Navigate to="/payment-orders" replace />} />
         <Route path="contas-a-vencer" element={<UpcomingBillsScreen />} />
         <Route path="clientes" element={<ClientsScreen />} />
         <Route path="fornecedores" element={<Navigate to="/billing/clientes" replace />} />

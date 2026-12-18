@@ -17,8 +17,8 @@ export default function ChangePasswordPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      toast.error("A senha deve ter pelo menos 6 caracteres");
+    if (password.length < 8) {
+      toast.error("A senha deve ter pelo menos 8 caracteres");
       return;
     }
     if (password !== confirm) {
@@ -63,7 +63,7 @@ export default function ChangePasswordPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 required
-                minLength={6}
+                minLength={8}
                 className="bg-muted/50 border-border pr-10"
               />
               <button
@@ -86,7 +86,7 @@ export default function ChangePasswordPage() {
               onChange={(e) => setConfirm(e.target.value)}
               placeholder="••••••••"
               required
-              minLength={6}
+              minLength={8}
               className="bg-muted/50 border-border"
             />
           </div>

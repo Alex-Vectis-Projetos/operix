@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api";
+import { useWorkspace } from "@/hooks/useWorkspace";
 
 export type AlertLevel = "none" | "level1" | "level2" | "level3";
 
@@ -26,8 +27,10 @@ function getDaysOld(createdAt: string): number {
 }
 
 export function useAgingAlerts() {
+  const { workspaceId } = useWorkspace();
   return useQuery({
-    queryKey: ["aging_alerts"],
+    queryKey: ["aging_alerts", workspaceId ?? "none"],
+    enabled: Boolean(workspaceId),
     retry: 0,
     placeholderData: (previousData) => previousData ?? [],
     queryFn: async () => {
